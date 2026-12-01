@@ -103,7 +103,7 @@ $('bfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image
   let d=document.querySelector('.it[data-id=custom]');if(!d){d=document.createElement('div');d.className='it';d.dataset.id='custom';d.onclick=()=>pick('custom');$('bgs').appendChild(d)}
   d.innerHTML='';const t=new Image();t.src=i.src;d.appendChild(t);const s=document.createElement('span');s.textContent='صورتي';d.appendChild(s);pick('custom')};i.src=URL.createObjectURL(f)};
 ['str','smo','bl'].forEach(k=>$(k).oninput=()=>{$(k+'O').textContent=$(k).value;if(!playing())once=true});
-const playing=()=>hasVideo&&!vid.paused&&!vid.ended;
+function playing(){return hasVideo&&!vid.paused&&!vid.ended}
 
 let seg;
 try{
