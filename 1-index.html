@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مغيّر خلفية الفيديو</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#12141f;color:#f1f2f8;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 2px;text-align:center}
+.sub{text-align:center;color:#9aa0bd;font-size:.9rem;margin-bottom:14px}
+.card{background:#1c1f30;border-radius:16px;padding:14px;margin-bottom:14px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button,.btn{flex:1;min-width:130px;background:#4b6bfb;color:#fff;border:0;border-radius:12px;padding:13px 10px;font-size:1rem;font-family:inherit;cursor:pointer;text-align:center}
+button.sec,.btn.sec{background:#2d3150}
+button.red{background:#e0475b}
+button:disabled{opacity:.45}
+input[type=file]{display:none}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;min-height:180px;display:flex;align-items:center;justify-content:center}
+canvas{width:100%;height:auto;display:block;max-height:70vh;object-fit:contain}
+.ph{position:absolute;color:#7b81a3;text-align:center;padding:20px}
+video{display:none}
+.bgs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.bgs .it{border:3px solid transparent;border-radius:10px;overflow:hidden;aspect-ratio:16/10;background:#2d3150;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.8rem;text-align:center;position:relative}
+.bgs .it img{width:100%;height:100%;object-fit:cover;display:block}
+.bgs .it span{position:absolute;bottom:0;left:0;right:0;background:#000a;font-size:.7rem;padding:1px 0}
+.bgs .it.on{border-color:#4b6bfb}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.row label{min-width:110px;font-size:.9rem}
+.row input[type=range]{flex:1}
+.row output{min-width:32px;text-align:center;color:#9aa0bd}
+h2{font-size:1.05rem;margin:0 0 10px}
+.status{font-size:.88rem;color:#9aa0bd;min-height:1.3em;margin-top:8px;text-align:center}
+.note{font-size:.8rem;color:#9aa0bd;text-align:center}
+a{color:#8fa4ff}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🎬 مغيّر خلفية الفيديو</h1>
+<div class="sub">مجاني بالكامل · يشتغل داخل المتصفح · الفيديو ما يترفع لأي سيرفر</div>
+
+<div class="card">
+  <h2>١. اختر الفيديو</h2>
+  <div class="btns">
+    <label class="btn" for="vfile">📁 رفع فيديو</label>
+    <button id="camBtn" class="sec">📷 الكاميرا</button>
+  </div>
+  <input type="file" id="vfile" accept="video/*">
+  <div class="status" id="status">جاري تحميل نموذج فصل الشخص…</div>
+</div>
+
+<div class="card">
+  <div class="stage"><canvas id="out" width="640" height="360"></canvas><div class="ph" id="ph">المعاينة تظهر هنا</div></div>
+  <video id="vid" playsinline muted></video>
+  <div class="btns" style="margin-top:10px">
+    <button id="playBtn" class="sec" disabled>▶️ تشغيل / إيقاف</button>
+    <button id="recBtn" disabled>⏺ تصدير الفيديو</button>
+  </div>
+  <div id="dl" class="status"></div>
+</div>
+
+<div class="card">
+  <h2>٢. اختر الخلفية</h2>
+  <div class="bgs" id="bgs"></div>
+  <div class="btns" style="margin-top:10px">
+    <label class="btn sec" for="bfile">🖼️ صورة خلفية من عندك</label>
+  </div>
+  <input type="file" id="bfile" accept="image/*">
+</div>
+
+<div class="card">
+  <h2>٣. ضبط الحواف</h2>
+  <div class="row"><label for="str">قوة الفصل</label><input type="range" id="str" min="1" max="3" step="1" value="2"><output id="strO">2</output></div>
+  <div class="row"><label for="smo">نعومة الحواف</label><input type="range" id="smo" min="0" max="12" step="1" value="4"><output id="smoO">4</output></div>
+  <div class="row"><label for="bl">قوة تمويه الخلفية</label><input type="range" id="bl" min="2" max="30" step="1" value="14"><output id="blO">14</output></div>
+</div>
+
+<div class="note">ملاحظة: جودة الفصل أفضل مع إضاءة جيدة وشخص واضح أمام الكاميرا. التصدير يسجّل الفيديو بسرعته الطبيعية (فيديو دقيقة = تصدير دقيقة) وابقِ الصفحة مفتوحة.</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+const $=id=>document.getElementById(id);
+const vid=$('vid'),out=$('out'),ctx=out.getContext('2d');
+const status=m=>$('status').textContent=m;
+const tmp=document.createElement('canvas'),tctx=tmp.getContext('2d');
+const BG=[{id:'blur',n:'تمويه'},{id:'none',n:'أصلية'},
+ {id:'beach',n:'شاطئ',f:'bg-beach.jpg'},{id:'city',n:'مدينة ليلاً',f:'bg-city.jpg'},
+ {id:'office',n:'مكتب',f:'bg-office.jpg'},{id:'mountains',n:'جبال',f:'bg-mountains.jpg'},
+ {id:'forest',n:'غابة',f:'bg-forest.jpg'},{id:'sunset',n:'غروب',f:'bg-sunset.jpg'},
+ {id:'studio',n:'ستوديو',f:'bg-studio.jpg'}];
+let bgMode='beach',bgImg=null,ready=false,busy=false,hasVideo=false,stream=null,recorder=null,once=false;
+const imgs={};
+function pick(id){bgMode=id;document.querySelectorAll('.bgs .it').forEach(e=>e.classList.toggle('on',e.dataset.id===id));
+  if(imgs[id])bgImg=imgs[id];if(!playing())once=true;}
+BG.forEach(b=>{const d=document.createElement('div');d.className='it';d.dataset.id=b.id;
+  if(b.f){const i=new Image();i.src=b.f;imgs[b.id]=i;d.appendChild(i);const s=document.createElement('span');s.textContent=b.n;d.appendChild(s)}else d.textContent=b.n;
+  d.onclick=()=>pick(b.id);$('bgs').appendChild(d)});
+pick('beach');
+$('bfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.onload=()=>{imgs.custom=i;
+  let d=document.querySelector('.it[data-id=custom]');if(!d){d=document.createElement('div');d.className='it';d.dataset.id='custom';d.onclick=()=>pick('custom');$('bgs').appendChild(d)}
+  d.innerHTML='';const t=new Image();t.src=i.src;d.appendChild(t);const s=document.createElement('span');s.textContent='صورتي';d.appendChild(s);pick('custom')};i.src=URL.createObjectURL(f)};
+['str','smo','bl'].forEach(k=>$(k).oninput=()=>{$(k+'O').textContent=$(k).value;if(!playing())once=true});
+const playing=()=>hasVideo&&!vid.paused&&!vid.ended;
+
+let seg;
+try{
+ seg=new SelfieSegmentation({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${f}`});
+ seg.setOptions({modelSelection:0});
+ seg.onResults(render);
+ seg.initialize().then(()=>{ready=true;status('جاهز ✅ اختر فيديو أو افتح الكاميرا')}).catch(e=>status('تعذر تحميل النموذج: تأكد من الاتصال بالإنترنت'));
+}catch(e){status('تعذر تحميل المكتبة: تأكد من الاتصال بالإنترنت')}
+
+function sizeCanvas(){const w=vid.videoWidth,h=vid.videoHeight;if(!w)return;const s=Math.min(1,960/Math.max(w,h));
+ const W=Math.round(w*s/2)*2,H=Math.round(h*s/2)*2;if(out.width!==W||out.height!==H){out.width=W;out.height=H;tmp.width=W;tmp.height=H}}
+function cover(c,img,W,H){const r=Math.max(W/img.width,H/img.height),w=img.width*r,h=img.height*r;c.drawImage(img,(W-w)/2,(H-h)/2,w,h)}
+function render(res){
+ const W=out.width,H=out.height;
+ // person layer
+ tctx.save();tctx.clearRect(0,0,W,H);tctx.globalCompositeOperation='source-over';
+ const sm=+$('smo').value,st=+$('str').value;
+ tctx.filter=sm?`blur(${sm/2}px)`:'none';
+ for(let i=0;i<st;i++)tctx.drawImage(res.segmentationMask,0,0,W,H);
+ tctx.filter='none';tctx.globalCompositeOperation='source-in';tctx.drawImage(res.image,0,0,W,H);tctx.restore();
+ // background
+ ctx.save();ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,W,H);
+ if(bgMode==='none')ctx.drawImage(res.image,0,0,W,H);
+ else if(bgMode==='blur'){ctx.filter=`blur(${$('bl').value}px)`;ctx.drawImage(res.image,0,0,W,H);ctx.filter='none'}
+ else{const im=imgs[bgMode];if(im&&im.complete)cover(ctx,im,W,H);else{ctx.fillStyle='#222';ctx.fillRect(0,0,W,H)}}
+ if(bgMode!=='none')ctx.drawImage(tmp,0,0);
+ ctx.restore();$('ph').style.display='none';
+}
+async function loop(){
+ if(ready&&hasVideo&&!busy&&vid.readyState>=2&&(playing()||once||recorder)){
+  busy=true;once=false;sizeCanvas();
+  try{await seg.send({image:vid})}catch(e){}
+  busy=false}
+ requestAnimationFrame(loop)}
+loop();
+
+function loadVideo(src,isStream){
+ stopStream();if(isStream)vid.srcObject=src;else{vid.srcObject=null;vid.src=src}
+ vid.loop=false;vid.muted=true;hasVideo=true;
+ vid.onloadeddata=()=>{sizeCanvas();once=true;$('playBtn').disabled=false;$('recBtn').disabled=false;
+  vid.play().catch(()=>{});status('جاري المعاينة. اضغط «تصدير» لحفظ النتيجة')};
+ vid.load&&vid.load();if(isStream)vid.play().catch(()=>{})}
+function stopStream(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+$('vfile').onchange=e=>{const f=e.target.files[0];if(!f)return;$('dl').innerHTML='';loadVideo(URL.createObjectURL(f),false)};
+$('camBtn').onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280}},audio:true});
+ $('dl').innerHTML='';loadVideo(stream,true)}catch(e){try{stream=await navigator.mediaDevices.getUserMedia({video:true});loadVideo(stream,true)}catch(e2){status('تعذر فتح الكاميرا')}}};
+$('playBtn').onclick=()=>{vid.paused?vid.play():vid.pause()};
+
+$('recBtn').onclick=async()=>{
+ if(recorder){recorder.stop();return}
+ const isCam=!!vid.srcObject;
+ const types=['video/mp4;codecs=avc1','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+ const mt=types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+ if(!mt){status('المتصفح لا يدعم التصدير. جرّب Chrome');return}
+ const cs=out.captureStream(30);
+ try{let src=isCam?vid.srcObject:(vid.captureStream?vid.captureStream():null);
+  if(src)src.getAudioTracks().forEach(t=>cs.addTrack(t))}catch(e){}
+ const chunks=[];recorder=new MediaRecorder(cs,{mimeType:mt,videoBitsPerSecond:5e6});
+ recorder.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ recorder.onstop=()=>{const blob=new Blob(chunks,{type:mt.split(';')[0]});const ext=mt.includes('mp4')?'mp4':'webm';
+  const url=URL.createObjectURL(blob);$('dl').innerHTML=`<a href="${url}" download="background-changed.${ext}" style="font-size:1.1rem">⬇️ تحميل الفيديو (${ext})</a>`;
+  recorder=null;$('recBtn').textContent='⏺ تصدير الفيديو';$('recBtn').classList.remove('red');status('تم التصدير ✅')};
+ $('recBtn').textContent=isCam?'⏹ إيقاف وحفظ':'⏹ إيقاف مبكر';$('recBtn').classList.add('red');
+ if(!isCam){vid.currentTime=0;vid.onended=()=>{if(recorder)setTimeout(()=>recorder&&recorder.stop(),300)};try{await vid.play()}catch(e){}}
+ recorder.start(500);status('جاري التسجيل… ابقِ الصفحة مفتوحة');
+};
+</script>
+</body>
+</html>
